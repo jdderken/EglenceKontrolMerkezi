@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Eğlence Kontrol Merkezi</title>
+  <title>SelfControl Stage Suite</title>
   <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
   <style>
     :root {
@@ -36,7 +36,7 @@
     .app-shell {
       position: relative; z-index: 2;
       display: grid;
-      grid-template-columns: 192px 1fr;
+      grid-template-columns: 200px 1fr;
       grid-template-rows: 1fr 48px;
       height: 100vh;
       border: 1px solid rgba(255, 255, 255, 0.24);
@@ -48,26 +48,36 @@
       border-right: 1px solid rgba(255, 255, 255, 0.25);
       box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
       display: flex; flex-direction: column;
-      padding: 22px 14px; gap: 8px;
+      padding: 18px 12px; gap: 8px;
     }
 
-    .brand-title-side {
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: 1.8px;
-      color: #ffffff;
-      padding: 4px 12px 18px 12px;
+    .brand-area {
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 8px 16px 8px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.18);
       margin-bottom: 6px;
+    }
+    .brand-logo {
+      width: 28px; height: 28px; border-radius: 6px;
+      object-fit: cover; border: 1px solid rgba(255,255,255,0.25);
+    }
+    .brand-title-side {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      color: #ffffff;
+      background: linear-gradient(45deg, #f472b6, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
 
     .nav-btn {
       display: flex; align-items: center;
-      padding: 12px 16px; border-radius: 15px;
+      padding: 12px 14px; border-radius: 14px;
       border: 1px solid transparent;
       background: rgba(255, 255, 255, 0.03);
       color: rgba(241, 245, 249, 0.85);
-      font-size: 13.5px; font-weight: 600; cursor: pointer;
+      font-size: 13px; font-weight: 600; cursor: pointer;
       transition: background 0.18s ease, border-color 0.18s ease;
       text-align: left;
     }
@@ -152,7 +162,7 @@
       background: rgba(25, 22, 64, 0.78);
       border: 1px solid rgba(255, 255, 255, 0.28);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      font-size: 12.5px; font-weight: 700; color: #86efac;
+      font-size: 12.5px; font-weight: 700; color: #4ade80;
     }
     .dot-green { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
 
@@ -378,7 +388,7 @@
     }
     .inp-dark:focus { border-color: rgba(255, 255, 255, 0.65); background: rgba(255, 255, 255, 0.08); }
 
-    /* CANVA TARZI QUIZ TUVALİ (16:9 ETKİLEŞİMLİ SAHNE ALANI) */
+    /* CANVA TARZI QUIZ TUVALİ */
     .canvas-stage-wrap {
       width: 100%; aspect-ratio: 16 / 9;
       background: #000000;
@@ -480,12 +490,16 @@
 
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand-title-side">SAHNE OS</div>
+      <div class="brand-area">
+        <img class="brand-logo" src="icon.png" onerror="this.src='qrc:///qtwebchannel/qwebchannel.js'">
+        <div class="brand-title-side">SELFCONTROL</div>
+      </div>
       <button class="nav-btn active" id="nav-home" onclick="switchView('home')">Ana Panel</button>
       <button class="nav-btn" id="nav-quiz" onclick="switchView('quiz')">Quiz</button>
       <button class="nav-btn" id="nav-karaoke" onclick="switchView('karaoke')">Karaoke</button>
       <button class="nav-btn" id="nav-bingo" onclick="switchView('bingo')">Bingo</button>
       <button class="nav-btn" onclick="callPy('scan_screens')">2. Ekran Tara</button>
+      <button class="nav-btn" id="nav-update" onclick="callPy('check_updates')" style="font-size:12px; color:#7dd3fc;">v1.0.0 • Güncelle</button>
 
       <div class="eq-wrap" id="eq-container"></div>
     </aside>
@@ -493,7 +507,7 @@
     <main class="main-area">
       <header class="topbar" id="drag-topbar">
         <div class="header-title">
-          <h1 id="page-title">Eğlence Kontrol Merkezi</h1>
+          <h1 id="page-title">SelfControl Stage Suite</h1>
           <p id="page-sub">Etkinliklerinizi kolayca yönetin, misafirlerinize unutulmaz anlar yaşatın!</p>
         </div>
         <div class="topbar-right" onmousedown="event.stopPropagation()">
@@ -504,8 +518,8 @@
           </div>
           <div class="status-pill"><span class="dot-green"></span><span id="screen-status">Hazır</span></div>
           <div class="clock-box">
-            <span id="clock-time">01:04</span>
-            <span id="clock-date">22.11.2026</span>
+            <span id="clock-time">00:00</span>
+            <span id="clock-date">--.--.----</span>
           </div>
           <div class="win-btns">
             <button class="win-btn" onclick="callPy('win_minimize')">—</button>
@@ -612,7 +626,7 @@
             </div>
           </div>
 
-          <!-- 2. SÜTUN: SLAYT AKIŞI & MEDYA -->
+          <!-- 2. SÜTUN: SLAYT AKIŞI -->
           <div class="glass-panel">
             <div class="panel-title" style="color:#7dd3fc">2. Slayt Akışı</div>
             <div class="item-list" id="quiz-slide-list"></div>
@@ -628,7 +642,7 @@
             </div>
           </div>
 
-          <!-- 3. SÜTUN: CANLI 16:9 SAHNE TUVALİ (CANVA EDİTÖR) -->
+          <!-- 3. SÜTUN: SAHNE TUVALİ -->
           <div class="glass-panel" style="gap:8px;">
             <div style="display:flex; align-items:center; justify-content:space-between;">
               <div class="panel-title" style="color:#7dd3fc">3. Canlı Sahne Tasarımcısı (Yazıları Sürükle)</div>
@@ -641,7 +655,7 @@
             <!-- 16:9 ETKİLEŞİMLİ TUVAL -->
             <div class="canvas-stage-wrap" id="q-canvas"></div>
 
-            <!-- SEÇİLİ ÖĞE & VİDEO AYARLARI -->
+            <!-- SEÇİLİ ÖĞE VE VİDEO AYARLARI -->
             <div class="inspector-box">
               <div class="btn-pair" id="q-video-opts" style="display:none; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
                 <span style="font-size:11.5px; color:#7dd3fc; font-weight:700;">🎬 Video Slayt Ayarı:</span>
@@ -683,7 +697,7 @@
         <div class="studio-bar">
           <button class="st-btn" onclick="switchView('home')">⬅ Ana Panel</button>
           <button class="st-btn pink" onclick="callPy('karaoke_push_cover', false)">Kapak Ekranını Bas</button>
-          <button class="st-btn" onclick="callPy('karaoke_choose_cover')">Kapak Görseli / Video Seç</button>
+          <button class="st-btn" onclick="callPy('karaoke_choose_cover')">Kapak Görseli Seç</button>
           <button class="st-btn green" onclick="callPy('karaoke_edit_cover_text')">Kapak Yazısı</button>
           <button class="st-btn" style="margin-left:auto" onclick="callPy('open_stage')">Sahne Penceresi (F11)</button>
         </div>
@@ -1012,7 +1026,7 @@
     }
 
     // =================================================================
-    // KARAOKE İLERLEME & PENCERE SÜRÜKLEME
+    // KARAOKE SEEK VE PENCERE SÜRÜKLEME
     // =================================================================
     const seekEl = document.getElementById('k-seek');
     seekEl.addEventListener('mousedown', (e) => {
@@ -1101,7 +1115,7 @@
       document.getElementById('nav-' + viewName).classList.add('active');
 
       const titles = {
-        home: ['Eğlence Kontrol Merkezi', 'Etkinliklerinizi kolayca yönetin, misafirlerinize unutulmaz anlar yaşatın!'],
+        home: ['SelfControl Stage Suite', 'Etkinliklerinizi kolayca yönetin, misafirlerinize unutulmaz anlar yaşatın!'],
         quiz: ['Quiz Sahne Stüdyosu', 'Fotoğraf veya döngülü video ekleyin, yazıları sahne üzerinde sürükleyip doğrudan yansıtın.'],
         karaoke: ['Karaoke Sahne Stüdyosu', 'Arka planda sıra düzenleyebilirsiniz; 2. ekran sadece Başlat veya Kapak butonuna basınca değişir.'],
         bingo: ['Bingo Bango Stüdyosu', 'Ana ekrandan sayı çekin; 2. ekranda konfeti ve kalp atışı efektleriyle sahneye yansısın!']
@@ -1228,6 +1242,10 @@
       appState.karaokeQueue = state.karaoke_queue || [];
       appState.selectedQIdx = state.selected_q_idx || 0;
       appState.bingoDrawn = state.bingo_drawn || [];
+
+      if (state.app_version) {
+        document.getElementById('nav-update').innerText = 'v' + state.app_version + ' • Güncelle';
+      }
 
       const qMode = state.quality_mode || 'high';
       ['low', 'medium', 'high'].forEach(m => {

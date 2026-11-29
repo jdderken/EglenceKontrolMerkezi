@@ -6,24 +6,48 @@ import random
 import base64
 import re
 import copy
+import zipfile
+import shutil
+import subprocess
+import urllib.request
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QLabel, QFrame,
     QFileDialog, QInputDialog, QStackedWidget, QDialog, QLineEdit,
-    QFormLayout, QSizePolicy, QPushButton,
+    QFormLayout, QSizePolicy, QPushButton, QMessageBox,
     QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect
 )
 from PyQt6.QtCore import (
     Qt, QTimer, QUrl, QObject, pyqtSlot, QCoreApplication,
     QBuffer, QIODevice, QThread, pyqtSignal
 )
-from PyQt6.QtGui import QGuiApplication, QPixmap, QPainter, QColor
+from PyQt6.QtGui import QGuiApplication, QPixmap, QPainter, QColor, QIcon
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PyQt6.QtMultimediaWidgets import QVideoWidget
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebChannel import QWebChannel
 
 
+# =====================================================================
+# SÜRÜM, İSİM VE GITHUB GÜNCELLEME AYARLARI
+# =====================================================================
+APP_VERSION = "1.0.0"
+GITHUB_REPO = "jdderken/EglenceKontrolMerkezi"  # Örn: "mahmut/selfcontrol"
+
 VIDEO_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".webm")
+
+
+def get_app_dir():
+    """Hem .py hem de PyInstaller .exe modunda gerçek uygulama klasörünü döner."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def parse_version(v_str):
+    nums = [int(x) for x in re.findall(r"\d+", str(v_str))]
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums[:3])
 
 
 def format_ms(ms):
@@ -42,7 +66,6 @@ def find_asset(assets_dir, base_name):
 
 
 def make_ambient_blur_pixmap(pix, target_w, target_h):
-    """Pikselleşme olmadan gerçek Gaussian Blur ile sinematik yan dolgu üretir."""
     if not pix or pix.isNull() or target_w <= 0 or target_h <= 0:
         return QPixmap()
 
@@ -74,7 +97,98 @@ def make_ambient_blur_pixmap(pix, target_w, target_h):
 
 
 # =====================================================================
-# 0. ARKA PLAN YOUTUBE İNDİRME İŞÇİSİ
+# GITHUB SÜRÜM DENETLEYİCİ VE İNDİRİCİ
+# =====================================================================
+class GithubCheckThread(QThread):
+    result_signal = pyqtSignal(bool, str, str, str, str)
+
+    def run(self):
+        if "KULLANICI_ADIN" in GITHUB_REPO or "/" not in GITHUB_REPO:
+            self.result_signal.emit(False, APP_VERSION, "", "", "GITHUB_REPO ayarlanmamış.")
+            return
+        api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+        try:
+            req = urllib.request.Request(api_url, headers={"User-Agent": "SelfControl-Updater"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            tag = data.get("tag_name", APP_VERSION).lstrip("vV")
+            notes = data.get("body", "") or "Yenilikler ve iyileştirmeler."
+            zip_url = ""
+            for asset in data.get("assets", []):
+                if asset.get("name", "").lower().endswith(".zip"):
+                    zip_url = asset.get("browser_download_url", "")
+                    break
+            if not zip_url:
+                zip_url = data.get("zipball_url", "")
+            has_new = parse_version(tag) > parse_version(APP_VERSION)
+            self.result_signal.emit(has_new, tag, zip_url, notes, "")
+        except Exception as e:
+            self.result_signal.emit(False, APP_VERSION, "", "", str(e)[:90])
+
+
+class GithubInstallThread(QThread):
+    done_signal = pyqtSignal(bool, str)
+
+    def __init__(self, zip_url, app_dir):
+        super().__init__()
+        self.zip_url = zip_url
+        self.app_dir = app_dir
+
+    def run(self):
+        upd_dir = os.path.join(self.app_dir, "_update_tmp")
+        zip_path = os.path.join(upd_dir, "release.zip")
+        extract_dir = os.path.join(upd_dir, "extracted")
+        try:
+            shutil.rmtree(upd_dir, ignore_errors=True)
+            os.makedirs(extract_dir, exist_ok=True)
+
+            req = urllib.request.Request(self.zip_url, headers={"User-Agent": "SelfControl-Updater"})
+            with urllib.request.urlopen(req, timeout=60) as resp, open(zip_path, "wb") as out:
+                shutil.copyfileobj(resp, out)
+
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                zf.extractall(extract_dir)
+
+            src_root = extract_dir
+            entries = os.listdir(extract_dir)
+            if len(entries) == 1 and os.path.isdir(os.path.join(extract_dir, entries[0])):
+                src_root = os.path.join(extract_dir, entries[0])
+
+            protected = {"data.json"}
+            for name in protected:
+                p = os.path.join(src_root, name)
+                if os.path.exists(p):
+                    os.remove(p)
+
+            if getattr(sys, "frozen", False):
+                exe_name = os.path.basename(sys.executable)
+                bat_path = os.path.join(self.app_dir, "_apply_update.bat")
+                with open(bat_path, "w", encoding="utf-8") as bf:
+                    bf.write(f"""@echo off
+timeout /t 2 /nobreak > nul
+xcopy /E /Y /I "{src_root}\\*" "{self.app_dir}\\" > nul
+rmdir /S /Q "{upd_dir}"
+start "" "{os.path.join(self.app_dir, exe_name)}"
+del "%~f0"
+""")
+                subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=0x08000000)
+                self.done_signal.emit(True, "RESTART_EXE")
+            else:
+                for item in os.listdir(src_root):
+                    s = os.path.join(src_root, item)
+                    d = os.path.join(self.app_dir, item)
+                    if os.path.isdir(s):
+                        shutil.copytree(s, d, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(s, d)
+                shutil.rmtree(upd_dir, ignore_errors=True)
+                self.done_signal.emit(True, "Güncelleme tamamlandı! Yeniden başlatın.")
+        except Exception as e:
+            self.done_signal.emit(False, f"Güncelleme hatası: {str(e)[:100]}")
+
+
+# =====================================================================
+# ARKA PLAN YOUTUBE İNDİRME İŞÇİSİ
 # =====================================================================
 class YoutubeDownloadThread(QThread):
     finished_signal = pyqtSignal(bool, str, str, str)
@@ -88,7 +202,7 @@ class YoutubeDownloadThread(QThread):
         try:
             import yt_dlp
         except ImportError:
-            self.finished_signal.emit(False, "yt-dlp kurulu değil (pip install -U yt-dlp)", "", "")
+            self.finished_signal.emit(False, "yt-dlp kurulu değil", "", "")
             return
 
         os.makedirs(self.save_dir, exist_ok=True)
@@ -121,15 +235,18 @@ class YoutubeDownloadThread(QThread):
 # 1. SAHNE EKRANI (2. EKRAN)
 # =====================================================================
 class StageWindow(QWidget):
-    def __init__(self, bingo_html_path, stage_idle_img_path=""):
+    def __init__(self, bingo_html_path, stage_idle_img_path="", app_icon_path=""):
         super().__init__()
-        self.setWindowTitle("Sahne Ekranı (Tam Ekran: F11 veya Çift Tık | Çıkış: ESC)")
+        self.setWindowTitle("SelfControl - Sahne Ekranı")
         self.setStyleSheet("background-color: #000000; color: white;")
         self.resize(960, 540)
         self._drag_pos = None
         self.bingo_html_path = bingo_html_path
         self.bingo_web_ready = False
         self._pending_bingo_list = []
+
+        if app_icon_path and os.path.exists(app_icon_path):
+            self.setWindowIcon(QIcon(app_icon_path))
 
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(0, 0, 0, 0)
@@ -138,7 +255,7 @@ class StageWindow(QWidget):
         self.stack = QStackedWidget()
         self.main_layout.addWidget(self.stack)
 
-        # --- SAYFA 0: 3D BEKLEME EKRANI ---
+        # --- SAYFA 0: BEKLEME EKRANI ---
         self.idle_page = QWidget()
         self.idle_page.setStyleSheet("background-color: #000000;")
         idle_layout = QVBoxLayout(self.idle_page)
@@ -151,7 +268,7 @@ class StageWindow(QWidget):
 
         self._idle_pixmap = QPixmap(stage_idle_img_path) if (stage_idle_img_path and os.path.exists(stage_idle_img_path)) else None
         if not self._idle_pixmap or self._idle_pixmap.isNull():
-            self.lbl_idle_bg.setText("Hazır Olun!\nEğlence Başlıyor...")
+            self.lbl_idle_bg.setText("SELFCONTROL\nHazır Olun...")
             self.lbl_idle_bg.setStyleSheet("font-size: 72px; font-weight: 900; color: #f5d0fe; background: #000000;")
         self.stack.addWidget(self.idle_page)
 
@@ -200,7 +317,7 @@ class StageWindow(QWidget):
         cto_lay.addWidget(self.lbl_quiz_cover_sub, alignment=Qt.AlignmentFlag.AlignCenter)
         self.stack.addWidget(self.quiz_cover_page)
 
-        # --- SAYFA 2: CANVA TARZI QUIZ SLAYT EKRANI (FOTO + DÖNGÜLÜ VİDEO + ÖZEL YAZILAR) ---
+        # --- SAYFA 2: CANVA QUIZ SLAYT EKRANI ---
         self.quiz_slide_page = QWidget()
         self.quiz_slide_page.setStyleSheet("background-color: #000000;")
         qs_layout = QVBoxLayout(self.quiz_slide_page)
@@ -381,7 +498,7 @@ class StageWindow(QWidget):
         bco_lay.addWidget(self.lbl_b_sub, alignment=Qt.AlignmentFlag.AlignCenter)
         self.stack.addWidget(self.bingo_cover_page)
 
-        # --- SAYFA 6: BINGO BANGO KONFETİ SAHNESİ ---
+        # --- SAYFA 6: BINGO KONFETİ EKRANI ---
         self.bingo_web_view = QWebEngineView()
         self.bingo_web_view.page().setBackgroundColor(Qt.GlobalColor.black)
         self.bingo_web_view.loadFinished.connect(self._on_bingo_web_loaded)
@@ -736,7 +853,7 @@ class StageWindow(QWidget):
 
 
 # =====================================================================
-# 2. DİYALOG PENCERESİ (KAPAK YAZISI)
+# DİYALOG PENCERESİ
 # =====================================================================
 class CoverEditDialog(QDialog):
     def __init__(self, title_txt="", sub_txt="", parent=None):
@@ -760,7 +877,7 @@ class CoverEditDialog(QDialog):
 
 
 # =====================================================================
-# 3. PYTHON <-> HTML5 KÖPRÜSÜ
+# PYTHON <-> HTML5 KÖPRÜSÜ
 # =====================================================================
 class PyBridge(QObject):
     def __init__(self, app_ref):
@@ -790,6 +907,10 @@ class PyBridge(QObject):
     @pyqtSlot()
     def scan_screens(self):
         self.app.setup_second_screen(auto=False)
+
+    @pyqtSlot()
+    def check_updates(self):
+        self.app.start_update_check(silent=False)
 
     @pyqtSlot()
     def open_stage(self):
@@ -1056,8 +1177,7 @@ class PyBridge(QObject):
 
     @pyqtSlot(str)
     def karaoke_download_yt(self, url):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        save_dir = os.path.join(base_dir, "karaoke_arsivi")
+        save_dir = os.path.join(self.app.app_dir, "karaoke_arsivi")
         self.yt_worker = YoutubeDownloadThread(url, save_dir)
         self.yt_worker.finished_signal.connect(self._on_yt_finished)
         self.yt_worker.start()
@@ -1272,21 +1392,26 @@ class PyBridge(QObject):
 
 
 # =====================================================================
-# 4. ANA KONTROL MERKEZİ PENCERESİ
+# ANA KONTROL MERKEZİ PENCERESİ
 # =====================================================================
 class EntertainmentControlCenter(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Eğlence Kontrol Merkezi")
+        self.setWindowTitle(f"SelfControl Live Suite v{APP_VERSION}")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.resize(1380, 835)
 
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        assets_dir = os.path.join(base_dir, "assets")
-        self.data_file = os.path.join(base_dir, "data.json")
-        self.control_html = os.path.join(base_dir, "control_ui.html")
-        self.bingo_html = os.path.join(base_dir, "bingo_stage.html")
+        self.app_dir = get_app_dir()
+        assets_dir = os.path.join(self.app_dir, "assets")
+        self.data_file = os.path.join(self.app_dir, "data.json")
+        self.control_html = os.path.join(self.app_dir, "control_ui.html")
+        self.bingo_html = os.path.join(self.app_dir, "bingo_stage.html")
         self.stage_idle_img = find_asset(assets_dir, "stage_idle")
+        self.app_icon_path = os.path.join(self.app_dir, "icon.png")
+
+        if os.path.exists(self.app_icon_path):
+            self.setWindowIcon(QIcon(self.app_icon_path))
+
         self.data = self.load_data()
 
         self.active_mode = None
@@ -1295,8 +1420,9 @@ class EntertainmentControlCenter(QMainWindow):
         self.selected_q_idx = 0
         self.elapsed_seconds = 0
         self.screen_status_text = "Hazır"
+        self._silent_update_check = True
 
-        self.stage = StageWindow(self.bingo_html, self.stage_idle_img)
+        self.stage = StageWindow(self.bingo_html, self.stage_idle_img, self.app_icon_path)
         self.media_player = QMediaPlayer()
         self.audio_output = QAudioOutput()
         self.media_player.setAudioOutput(self.audio_output)
@@ -1331,6 +1457,48 @@ class EntertainmentControlCenter(QMainWindow):
         self.clock_timer.timeout.connect(self.on_tick)
         self.clock_timer.start(1000)
 
+        QTimer.singleShot(4000, lambda: self.start_update_check(silent=True))
+
+    def start_update_check(self, silent=False):
+        self._silent_update_check = silent
+        self.upd_checker = GithubCheckThread()
+        self.upd_checker.result_signal.connect(self._on_update_checked)
+        self.upd_checker.start()
+
+    def _on_update_checked(self, has_new, latest_ver, zip_url, notes, err):
+        if err:
+            if not self._silent_update_check:
+                QMessageBox.information(
+                    self, "Sürüm Kontrolü",
+                    f"Mevcut Sürüm: v{APP_VERSION}\nGitHub bağlantısı kurulamadı veya repo ayarlanmadı.\n\nDetay: {err}"
+                )
+            return
+
+        if not has_new:
+            if not self._silent_update_check:
+                QMessageBox.information(self, "Güncel", f"Uygulamanız en güncel sürümde (v{APP_VERSION}).")
+            return
+
+        ans = QMessageBox.question(
+            self,
+            f"Yeni Sürüm Mevcut (v{latest_ver})",
+            f"Mevcut Sürüm: v{APP_VERSION}\nYeni Sürüm: v{latest_ver}\n\nYenilikler:\n{notes[:300]}\n\n"
+            "Kayıtlı verileriniz (data.json ve arşivler) korunarak otomatik güncellensin mi?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if ans == QMessageBox.StandardButton.Yes and zip_url:
+            self.upd_installer = GithubInstallThread(zip_url, self.app_dir)
+            self.upd_installer.done_signal.connect(self._on_update_installed)
+            self.upd_installer.start()
+
+    def _on_update_installed(self, ok, msg):
+        if ok and msg == "RESTART_EXE":
+            self.close()
+        elif ok:
+            QMessageBox.information(self, "Güncelleme Başarılı", msg)
+        else:
+            QMessageBox.warning(self, "Güncelleme Hatası", msg)
+
     def load_data(self):
         default_data = {
             "quality_mode": "high",
@@ -1347,7 +1515,6 @@ class EntertainmentControlCenter(QMainWindow):
                     d = json.load(f)
                     for k, v in default_data.items():
                         d.setdefault(k, v)
-                    # Eski slayt formatlarını yeni Canva metin formatına otomatik uyarla
                     for pk in d.get("visual_quizzes", []):
                         for sl in pk.get("slides", []):
                             if "texts" not in sl:
@@ -1569,6 +1736,7 @@ class EntertainmentControlCenter(QMainWindow):
             pv_txt = f"🎱 BINGO BANGO<br>Son Çıkan: {last}<br>({len(drawn)} / 90)"
 
         state_payload = {
+            "app_version": APP_VERSION,
             "quality_mode": self.data.get("quality_mode", "high"),
             "visual_quizzes": quizzes_dto,
             "selected_pack_idx": self.selected_pack_idx,
