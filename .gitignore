@@ -1,0 +1,8 @@
+__pycache__/
+build/
+dist/
+*.spec
+karaoke_arsivi/
+quiz_sunumlar/
+_update_tmp/
+data.json

@@ -1,0 +1,1387 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eğlence Kontrol Merkezi</title>
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <style>
+    :root {
+      --bg-deep: #060314;
+      --liquid-border: rgba(255, 255, 255, 0.28);
+      --liquid-highlight: inset 0 1.5px 1px rgba(255, 255, 255, 0.52),
+                          inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+                          inset 1px 0 1px rgba(255, 255, 255, 0.22);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body, html {
+      width: 100vw; height: 100vh; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg-deep);
+      color: #f8fafc;
+    }
+
+    .stage-bg {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-color: #060314;
+      background-image:
+        linear-gradient(180deg, rgba(6, 3, 20, 0.45) 0%, rgba(10, 7, 34, 0.65) 60%, rgba(6, 3, 20, 0.88) 100%),
+        url('assets/bg_stage.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    .app-shell {
+      position: relative; z-index: 2;
+      display: grid;
+      grid-template-columns: 192px 1fr;
+      grid-template-rows: 1fr 48px;
+      height: 100vh;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+    }
+
+    .sidebar {
+      grid-row: 1 / 2;
+      background: linear-gradient(180deg, rgba(36, 28, 86, 0.82) 0%, rgba(14, 11, 42, 0.92) 100%);
+      border-right: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
+      display: flex; flex-direction: column;
+      padding: 22px 14px; gap: 8px;
+    }
+
+    .brand-title-side {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      color: #ffffff;
+      padding: 4px 12px 18px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+      margin-bottom: 6px;
+    }
+
+    .nav-btn {
+      display: flex; align-items: center;
+      padding: 12px 16px; border-radius: 15px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.03);
+      color: rgba(241, 245, 249, 0.85);
+      font-size: 13.5px; font-weight: 600; cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
+      text-align: left;
+    }
+    .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+    }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.30) 0%, rgba(167, 139, 250, 0.46) 55%, rgba(99, 102, 241, 0.52) 100%);
+      border-color: rgba(255, 255, 255, 0.65);
+      color: #ffffff; font-weight: 700;
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+                  inset 0 -1px 1px rgba(255, 255, 255, 0.2);
+    }
+
+    .eq-wrap {
+      margin-top: auto; height: 86px;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 4px; padding: 8px 6px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .eq-col { flex: 1; display: flex; flex-direction: column-reverse; gap: 3px; }
+    .eq-seg {
+      height: 5px; border-radius: 3px;
+      background: linear-gradient(90deg, #60a5fa, #e879f9);
+      opacity: 0.14;
+    }
+    .eq-seg.on { opacity: 0.95; }
+
+    .main-area {
+      grid-row: 1 / 2;
+      display: flex; flex-direction: column;
+      padding: 16px 24px 16px 24px;
+      gap: 15px; overflow: hidden;
+    }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: grab; padding: 2px 4px;
+    }
+    .topbar:active { cursor: grabbing; }
+
+    .header-title h1 {
+      font-size: 25px; font-weight: 800; letter-spacing: -0.4px;
+      color: #ffffff;
+    }
+    .header-title p {
+      font-size: 12px; color: rgba(241, 245, 249, 0.85);
+      margin-top: 2px;
+    }
+
+    .topbar-right { display: flex; align-items: center; gap: 12px; cursor: default; }
+
+    .quality-pill {
+      display: flex; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 999px;
+      background: rgba(25, 22, 64, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .q-mode-btn {
+      padding: 4px 10px; border-radius: 999px; border: none;
+      background: transparent; color: rgba(226, 232, 240, 0.78);
+      font-size: 11.5px; font-weight: 700; cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .q-mode-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
+    .q-mode-btn.active {
+      background: linear-gradient(135deg, rgba(167, 139, 250, 0.85), rgba(79, 70, 229, 0.92));
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+
+    .status-pill {
+      display: flex; align-items: center; gap: 7px;
+      padding: 6px 13px; border-radius: 999px;
+      background: rgba(25, 22, 64, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      font-size: 12.5px; font-weight: 700; color: #86efac;
+    }
+    .dot-green { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+
+    .clock-box {
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(25, 22, 64, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      font-size: 12.5px; font-weight: 600; color: #f8fafc;
+      display: flex; gap: 12px;
+    }
+
+    .win-btns { display: flex; gap: 7px; margin-left: 4px; }
+    .win-btn {
+      width: 32px; height: 32px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background: linear-gradient(145deg, rgba(65, 58, 128, 0.82), rgba(24, 20, 62, 0.90));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      color: #fff; font-weight: 700; cursor: pointer;
+    }
+    .win-btn:hover { background: rgba(255, 255, 255, 0.32); }
+    .win-btn.close:hover {
+      background: linear-gradient(145deg, rgba(248, 113, 113, 0.9), rgba(220, 38, 38, 0.95));
+      border-color: rgba(254, 202, 202, 0.8);
+    }
+
+    .view-section { display: none; flex: 1; flex-direction: column; gap: 15px; min-height: 0; }
+    .view-section.active { display: flex; }
+
+    .hero-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 16px; flex: 1.18; min-height: 265px;
+    }
+
+    .mode-card {
+      position: relative; border-radius: 26px; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      padding: 20px 16px; text-align: center;
+      background-size: cover;
+      background-position: center top;
+      border: 1.5px solid rgba(255, 255, 255, 0.38);
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.55);
+    }
+
+    .mode-card::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 58%;
+      background: linear-gradient(180deg, transparent 0%, rgba(6, 5, 22, 0.74) 60%, rgba(6, 5, 22, 0.94) 100%);
+      pointer-events: none; z-index: 1;
+    }
+
+    .card-quiz { background-image: url('assets/card_quiz.jpg'); border-color: rgba(125, 211, 252, 0.65); }
+    .card-karaoke { background-image: url('assets/card_karaoke.jpg'); border-color: rgba(245, 208, 254, 0.65); }
+    .card-bingo { background-image: url('assets/card_bingo.jpg'); border-color: rgba(254, 215, 170, 0.65); }
+
+    .card-title { position: relative; z-index: 3; font-size: 32px; font-weight: 800; font-style: italic; color: #ffffff; margin-bottom: 2px; }
+    .card-sub { position: relative; z-index: 3; font-size: 12px; color: rgba(241, 245, 249, 0.9); margin-bottom: 13px; }
+
+    .pill-launch {
+      position: relative; z-index: 3;
+      width: 82%; padding: 10px 0; border-radius: 999px;
+      color: #ffffff; font-size: 14.5px; font-weight: 700;
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.65), inset 0 -1px 1px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+    .pill-launch:hover { filter: brightness(1.14); }
+
+    .btn-quiz-neon { background: linear-gradient(135deg, rgba(56, 189, 248, 0.85), rgba(37, 99, 235, 0.95)); border: 1px solid rgba(224, 242, 254, 0.85); }
+    .btn-karaoke-neon { background: linear-gradient(135deg, rgba(232, 121, 249, 0.85), rgba(192, 38, 211, 0.95)); border: 1px solid rgba(250, 232, 255, 0.85); }
+    .btn-bingo-neon { background: linear-gradient(135deg, rgba(251, 146, 60, 0.88), rgba(234, 88, 12, 0.95)); border: 1px solid rgba(254, 243, 199, 0.85); }
+
+    .preview-card {
+      background: linear-gradient(145deg, rgba(44, 36, 98, 0.86) 0%, rgba(16, 13, 46, 0.94) 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.36);
+      box-shadow: var(--liquid-highlight);
+      border-radius: 26px; padding: 15px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .pv-header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: #ffffff; }
+    .pv-screen {
+      flex: 1; border-radius: 16px; overflow: hidden; position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background-color: rgba(8, 5, 26, 0.85);
+      background-image: url('assets/stage_idle.jpg');
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center center;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 8px;
+    }
+    .pv-screen.live-mode { background-image: none; background: #0d0a2c; }
+    .pv-live-badge { font-size: 13px; font-weight: 700; color: #e0f2fe; line-height: 1.45; }
+    .pv-btn {
+      width: 100%; padding: 9px; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.36);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .pv-btn:hover { background: rgba(255, 255, 255, 0.28); }
+
+    .bottom-grid { display: grid; grid-template-columns: 1.25fr 1.15fr 0.95fr; gap: 16px; flex: 1; min-height: 222px; }
+
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(42, 34, 94, 0.84) 0%, rgba(20, 16, 52, 0.92) 55%, rgba(12, 10, 36, 0.95) 100%);
+      border: 1px solid var(--liquid-border);
+      box-shadow: var(--liquid-highlight);
+      border-radius: 24px; padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 10px;
+      min-height: 0;
+    }
+    .panel-title { font-size: 14px; font-weight: 700; color: #ffffff; letter-spacing: 0.2px; }
+
+    .tab-row {
+      display: flex; gap: 4px;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 4px; border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .tab-pill {
+      flex: 1; padding: 7px 8px; border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent; color: rgba(226, 232, 240, 0.8);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .tab-pill:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+    .tab-pill.active {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.14) 100%);
+      border-color: rgba(255, 255, 255, 0.55);
+      color: #ffffff; font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    .item-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 4px; }
+    .item-list::-webkit-scrollbar { width: 5px; }
+    .item-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.32); border-radius: 99px; }
+
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 14px; border-radius: 14px;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      font-size: 13px; cursor: pointer;
+    }
+    .list-row:hover { border-color: rgba(255, 255, 255, 0.42); background: rgba(255, 255, 255, 0.18); }
+    .list-row.selected {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(139, 92, 246, 0.60) 55%, rgba(59, 130, 246, 0.58) 100%);
+      border-color: rgba(255, 255, 255, 0.72);
+      font-weight: 700;
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.65);
+    }
+
+    .btn-pair { display: flex; gap: 8px; align-items: center; }
+    .sub-btn {
+      flex: 1; padding: 8px 10px; border-radius: 13px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.07) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
+      color: #ffffff; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .sub-btn:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.14) 100%); border-color: rgba(255, 255, 255, 0.55); }
+
+    .big-ctrl-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; flex: 1; }
+    .ctrl-sq { border-radius: 18px; color: #fff; font-size: 13.5px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+    .ctrl-sq .ico { font-size: 20px; }
+    .c-play { background: linear-gradient(145deg, rgba(96, 165, 250, 0.82) 0%, rgba(79, 70, 229, 0.90) 100%); border: 1px solid rgba(219, 234, 254, 0.8); box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.65); }
+    .c-play:hover { filter: brightness(1.12); }
+    .c-pause { background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%); border: 1px solid rgba(255, 255, 255, 0.36); box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.52); }
+    .c-pause:hover { background: rgba(255, 255, 255, 0.28); }
+    .c-stop { background: linear-gradient(145deg, rgba(251, 113, 133, 0.82) 0%, rgba(190, 18, 60, 0.90) 100%); border: 1px solid rgba(254, 205, 211, 0.75); box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.58); }
+    .c-stop:hover { filter: brightness(1.12); }
+
+    .mirror-strip {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 14px; border-radius: 15px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      font-size: 13px; font-weight: 600;
+    }
+
+    .switch { position: relative; width: 48px; height: 26px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; cursor: pointer; background: rgba(255, 255, 255, 0.16); border-radius: 999px; transition: 0.2s ease; border: 1px solid rgba(255, 255, 255, 0.3); }
+    .slider:before { content: ""; position: absolute; height: 20px; width: 20px; left: 2px; bottom: 2px; background: #ffffff; border-radius: 50%; transition: 0.2s ease; }
+    input:checked + .slider { background: linear-gradient(135deg, #34d399, #10b981); border-color: rgba(209, 250, 229, 0.85); }
+    input:checked + .slider:before { transform: translateX(22px); }
+
+    .info-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: rgba(226, 232, 240, 0.85); padding: 6px 2px; }
+    .info-row strong { color: #ffffff; font-weight: 700; text-align: right; }
+    .info-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); margin: auto 0 6px 0; }
+
+    .studio-bar {
+      display: flex; align-items: center; gap: 10px;
+      padding: 11px 16px; border-radius: 20px;
+      background: linear-gradient(135deg, rgba(44, 36, 98, 0.88) 0%, rgba(16, 13, 46, 0.94) 100%);
+      border: 1px solid var(--liquid-border);
+      box-shadow: var(--liquid-highlight);
+    }
+    .st-btn {
+      padding: 8px 13px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.07) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
+      color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .st-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .st-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.28); }
+    .st-btn.primary { background: linear-gradient(135deg, rgba(56, 189, 248, 0.82), rgba(79, 70, 229, 0.90)); border-color: rgba(186, 230, 253, 0.85); font-weight: 700; }
+    .st-btn.pink { background: linear-gradient(135deg, rgba(232, 121, 249, 0.82), rgba(124, 58, 237, 0.90)); border-color: rgba(245, 208, 254, 0.85); font-weight: 700; }
+    .st-btn.orange { background: linear-gradient(135deg, rgba(251, 146, 60, 0.85), rgba(217, 119, 6, 0.90)); border-color: rgba(254, 215, 170, 0.85); font-weight: 700; }
+    .st-btn.green { background: linear-gradient(135deg, rgba(52, 211, 153, 0.82), rgba(5, 150, 105, 0.90)); border-color: rgba(167, 243, 208, 0.85); font-weight: 700; }
+    .st-btn.red { background: linear-gradient(135deg, rgba(251, 113, 133, 0.82), rgba(159, 18, 57, 0.90)); border-color: rgba(254, 205, 211, 0.8); font-weight: 700; }
+
+    .studio-cols { display: grid; grid-template-columns: 0.95fr 1.25fr 1.25fr; gap: 16px; flex: 1; min-height: 0; }
+    .quiz-studio-cols { display: grid; grid-template-columns: 0.72fr 0.92fr 1.65fr; gap: 14px; flex: 1; min-height: 0; }
+
+    .inp-dark {
+      width: 100%; padding: 8px 12px; border-radius: 12px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff; font-size: 12.5px; outline: none;
+    }
+    .inp-dark:focus { border-color: rgba(255, 255, 255, 0.65); background: rgba(255, 255, 255, 0.08); }
+
+    /* CANVA TARZI QUIZ TUVALİ (16:9 ETKİLEŞİMLİ SAHNE ALANI) */
+    .canvas-stage-wrap {
+      width: 100%; aspect-ratio: 16 / 9;
+      background: #000000;
+      border-radius: 14px;
+      border: 1.5px solid rgba(125, 211, 252, 0.55);
+      position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 0 24px rgba(0,0,0,0.85);
+    }
+    .canvas-bg-img {
+      width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+    }
+    .canvas-video-badge {
+      position: absolute; top: 8px; left: 8px;
+      background: rgba(14, 165, 233, 0.88); color: #fff;
+      font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+      pointer-events: none;
+    }
+    .canvas-text-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      cursor: grab;
+      padding: 6px 14px;
+      border-radius: 10px;
+      font-weight: 800;
+      text-align: center;
+      white-space: pre-wrap;
+      max-width: 90%;
+      line-height: 1.25;
+      border: 1.5px dashed transparent;
+      transition: border-color 0.15s ease;
+    }
+    .canvas-text-node:hover { border-color: rgba(255, 255, 255, 0.6); }
+    .canvas-text-node.selected {
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.7);
+    }
+
+    .inspector-box {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px; padding: 9px 11px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .style-chip {
+      padding: 5px 9px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08);
+      color: #fff; cursor: pointer;
+    }
+    .style-chip.active { background: #0284c7; border-color: #7dd3fc; }
+
+    .slide-thumb { width: 46px; height: 32px; border-radius: 7px; object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.35); background: #050816; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #7dd3fc; }
+    .slide-meta { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    .badge-ans { padding: 2px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 800; background: linear-gradient(135deg, #34d399, #059669); color: #fff; }
+
+    .q-ticket {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 13px; border-radius: 15px;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      cursor: pointer;
+    }
+    .q-ticket.selected {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(217, 70, 239, 0.60) 55%, rgba(109, 40, 217, 0.68) 100%);
+      border-color: rgba(255, 255, 255, 0.75);
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.65);
+    }
+    .q-num { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.24); border: 1px solid rgba(255, 255, 255, 0.4); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; }
+
+    #k-seek { width: 100%; height: 18px; cursor: pointer; accent-color: #f0abfc; }
+
+    .bingo-studio-wrap { display: grid; grid-template-columns: 320px 1fr; gap: 16px; flex: 1; min-height: 0; }
+    .bingo-ball-preview {
+      width: 138px; height: 138px; border-radius: 50%; margin: 6px auto;
+      background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.45), rgba(30, 41, 59, 0.85));
+      border: 3px solid rgba(255, 255, 255, 0.55);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 62px; font-weight: 900; color: #cbd5e1;
+    }
+    .mini-bingo-grid { display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(9, 1fr); gap: 6px; flex: 1; }
+    .mb-cell { background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 13.5px; font-weight: 700; color: rgba(203, 213, 225, 0.72); }
+    .mb-cell.lit { color: #fff; border: 1px solid rgba(255, 255, 255, 0.65); box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.6); }
+
+    .footer {
+      grid-column: 1 / 3; grid-row: 2 / 3;
+      background: linear-gradient(90deg, rgba(24, 18, 62, 0.90) 0%, rgba(36, 26, 86, 0.94) 50%, rgba(24, 18, 62, 0.90) 100%);
+      border-top: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      display: grid; grid-template-columns: 1.2fr 1fr 1fr; align-items: center;
+      padding: 0 24px; font-size: 12.5px; font-weight: 600;
+    }
+    .ft-mid { text-align: center; color: #fde047; border-left: 1px solid rgba(255,255,255,0.18); border-right: 1px solid rgba(255,255,255,0.18); }
+    .ft-right { text-align: right; color: #f5d0fe; }
+  </style>
+</head>
+<body>
+  <div class="stage-bg"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-title-side">SAHNE OS</div>
+      <button class="nav-btn active" id="nav-home" onclick="switchView('home')">Ana Panel</button>
+      <button class="nav-btn" id="nav-quiz" onclick="switchView('quiz')">Quiz</button>
+      <button class="nav-btn" id="nav-karaoke" onclick="switchView('karaoke')">Karaoke</button>
+      <button class="nav-btn" id="nav-bingo" onclick="switchView('bingo')">Bingo</button>
+      <button class="nav-btn" onclick="callPy('scan_screens')">2. Ekran Tara</button>
+
+      <div class="eq-wrap" id="eq-container"></div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar" id="drag-topbar">
+        <div class="header-title">
+          <h1 id="page-title">Eğlence Kontrol Merkezi</h1>
+          <p id="page-sub">Etkinliklerinizi kolayca yönetin, misafirlerinize unutulmaz anlar yaşatın!</p>
+        </div>
+        <div class="topbar-right" onmousedown="event.stopPropagation()">
+          <div class="quality-pill" title="Önizleme Kalite ve Performans Modu">
+            <button class="q-mode-btn" id="qm-low" onclick="setQualityMode('low')">Düşük</button>
+            <button class="q-mode-btn" id="qm-medium" onclick="setQualityMode('medium')">Orta</button>
+            <button class="q-mode-btn active" id="qm-high" onclick="setQualityMode('high')">Yüksek</button>
+          </div>
+          <div class="status-pill"><span class="dot-green"></span><span id="screen-status">Hazır</span></div>
+          <div class="clock-box">
+            <span id="clock-time">01:04</span>
+            <span id="clock-date">22.11.2026</span>
+          </div>
+          <div class="win-btns">
+            <button class="win-btn" onclick="callPy('win_minimize')">—</button>
+            <button class="win-btn" onclick="callPy('win_maximize')">▢</button>
+            <button class="win-btn close" onclick="callPy('win_close')">✕</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 1. GÖRÜNÜM: ANA PANEL -->
+      <section class="view-section active" id="view-home">
+        <div class="hero-grid">
+          <div class="mode-card card-quiz">
+            <div class="card-title">Quiz</div>
+            <div class="card-sub">Bilgi yarışması başlatın</div>
+            <button class="pill-launch btn-quiz-neon" onclick="switchView('quiz')">▶ Başlat</button>
+          </div>
+
+          <div class="mode-card card-karaoke">
+            <div class="card-title">Karaoke</div>
+            <div class="card-sub">Şarkı söyleme etkinliği başlatın</div>
+            <button class="pill-launch btn-karaoke-neon" onclick="switchView('karaoke')">▶ Başlat</button>
+          </div>
+
+          <div class="mode-card card-bingo">
+            <div class="card-title">Bingo</div>
+            <div class="card-sub">Bingo oyunu başlatın</div>
+            <button class="pill-launch btn-bingo-neon" onclick="switchView('bingo')">▶ Başlat</button>
+          </div>
+
+          <div class="preview-card">
+            <div class="pv-header">
+              <span>2. Ekran Önizleme</span>
+              <span style="cursor:pointer" onclick="callPy('open_stage')">⛶</span>
+            </div>
+            <div class="pv-screen" id="pv-box"></div>
+            <button class="pv-btn" onclick="callPy('open_stage')">⛶ Tam Ekran Önizleme (F11)</button>
+          </div>
+        </div>
+
+        <div class="bottom-grid">
+          <div class="glass-panel">
+            <div class="panel-title">İçerik Yönetimi</div>
+            <div class="tab-row">
+              <button class="tab-pill active" id="htab-quiz" onclick="selectHomeTab('quiz')">Quiz Sunuları</button>
+              <button class="tab-pill" id="htab-karaoke" onclick="selectHomeTab('karaoke')">Karaoke Şarkıları</button>
+              <button class="tab-pill" id="htab-bingo" onclick="selectHomeTab('bingo')">Bingo Kartları</button>
+            </div>
+            <div class="item-list" id="home-item-list"></div>
+            <div class="btn-pair">
+              <button class="sub-btn" onclick="homeAddAction()">＋ Yeni Ekle</button>
+              <button class="sub-btn" onclick="homeClearAction()">Listeyi Temizle</button>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="panel-title">Kontroller</div>
+            <div class="big-ctrl-row">
+              <button class="ctrl-sq c-play" onclick="callPy('ctrl_play')"><span class="ico">▶</span>Başlat</button>
+              <button class="ctrl-sq c-pause" onclick="callPy('ctrl_pause')"><span class="ico">⏸</span>Duraklat</button>
+              <button class="ctrl-sq c-stop" onclick="callPy('ctrl_stop')"><span class="ico">⏹</span>Durdur</button>
+            </div>
+            <div class="btn-pair">
+              <button class="sub-btn" onclick="callPy('ctrl_prev')">⏮ Önceki</button>
+              <button class="sub-btn" onclick="callPy('ctrl_next')">⏭ Sonraki</button>
+            </div>
+            <div class="mirror-strip">
+              <span>2. Ekrana Yansıt</span>
+              <label class="switch">
+                <input type="checkbox" id="mirror-chk" checked onchange="callPy('toggle_mirror', this.checked)">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="panel-title">Oyun Bilgileri</div>
+            <div class="info-row"><span>Aktif Etkinlik</span><strong id="info-event">-</strong></div>
+            <div class="info-row"><span>Kalan Süre / Durum</span><strong id="info-detail">-</strong></div>
+            <div class="info-divider"></div>
+            <div class="info-row"><span>Katılımcı / Sıra</span><strong id="info-count">-</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. GÖRÜNÜM: CANVA TARZI QUIZ STÜDYOSU -->
+      <section class="view-section" id="view-quiz">
+        <div class="studio-bar">
+          <button class="st-btn" onclick="switchView('home')">⬅ Ana Panel</button>
+          <button class="st-btn primary" onclick="callPy('quiz_push_cover')">Kapak Ekranını Bas</button>
+          <button class="st-btn" onclick="callPy('quiz_choose_cover')">Kapak Görseli Seç</button>
+          <button class="st-btn green" onclick="callPy('quiz_edit_cover_text')">Kapak Yazısı</button>
+          <button class="st-btn" style="margin-left:auto" onclick="callPy('open_stage')">Sahne Penceresi (F11)</button>
+        </div>
+
+        <div class="quiz-studio-cols">
+          <!-- 1. SÜTUN: QUIZ PAKETLERİ -->
+          <div class="glass-panel">
+            <div class="panel-title" style="color:#7dd3fc">1. Quiz Paketlerim</div>
+            <div class="item-list" id="quiz-pack-list"></div>
+            <div class="btn-pair">
+              <button class="sub-btn" onclick="callPy('quiz_new_pack')">＋ Yeni Quiz</button>
+              <button class="sub-btn" onclick="callPy('quiz_del_pack')">Sil</button>
+            </div>
+          </div>
+
+          <!-- 2. SÜTUN: SLAYT AKIŞI & MEDYA -->
+          <div class="glass-panel">
+            <div class="panel-title" style="color:#7dd3fc">2. Slayt Akışı</div>
+            <div class="item-list" id="quiz-slide-list"></div>
+            <div class="btn-pair">
+              <button class="st-btn green" style="flex:1" onclick="callPy('quiz_add_media')">＋ Foto / Video Ekle</button>
+              <button class="st-btn" onclick="callPy('quiz_add_blank_slide')">＋ Boş Slayt</button>
+            </div>
+            <div class="btn-pair">
+              <button class="sub-btn" onclick="callPy('quiz_duplicate_slide')">Çoğalt</button>
+              <button class="sub-btn" onclick="callPy('quiz_move_slide', -1)">▲</button>
+              <button class="sub-btn" onclick="callPy('quiz_move_slide', 1)">▼</button>
+              <button class="sub-btn" onclick="callPy('quiz_del_slide')">Sil</button>
+            </div>
+          </div>
+
+          <!-- 3. SÜTUN: CANLI 16:9 SAHNE TUVALİ (CANVA EDİTÖR) -->
+          <div class="glass-panel" style="gap:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div class="panel-title" style="color:#7dd3fc">3. Canlı Sahne Tasarımcısı (Yazıları Sürükle)</div>
+              <div style="display:flex; gap:6px;">
+                <button class="st-btn primary" style="padding:5px 10px;" onclick="addCanvasText()">＋ Yazı Ekle</button>
+                <button class="st-btn" style="padding:5px 10px;" onclick="callPy('quiz_change_slide_media')">Medya Değiştir</button>
+              </div>
+            </div>
+
+            <!-- 16:9 ETKİLEŞİMLİ TUVAL -->
+            <div class="canvas-stage-wrap" id="q-canvas"></div>
+
+            <!-- SEÇİLİ ÖĞE & VİDEO AYARLARI -->
+            <div class="inspector-box">
+              <div class="btn-pair" id="q-video-opts" style="display:none; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
+                <span style="font-size:11.5px; color:#7dd3fc; font-weight:700;">🎬 Video Slayt Ayarı:</span>
+                <label style="font-size:11.5px; display:flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" id="q-vid-loop" onchange="updateSlideMediaOpts()"> Sürekli Tekrarla (Loop)
+                </label>
+                <label style="font-size:11.5px; display:flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" id="q-vid-mute" onchange="updateSlideMediaOpts()"> Sesi Kapat
+                </label>
+              </div>
+
+              <div class="btn-pair">
+                <input class="inp-dark" id="qt-text" placeholder="Tuvalden yazı seçin veya '＋ Yazı Ekle'ye basın..." oninput="updateSelectedTextProps()">
+                <button class="st-btn red" style="padding:7px 10px;" onclick="deleteSelectedText()">Sil</button>
+              </div>
+
+              <div class="btn-pair" style="flex-wrap:wrap; gap:6px;">
+                <span style="font-size:11px; color:#cbd5e1;">Boyut:</span>
+                <input type="range" id="qt-size" min="20" max="110" value="44" style="width:90px; accent-color:#38bdf8;" oninput="updateSelectedTextProps()">
+                <input type="color" id="qt-color" value="#ffffff" style="width:28px; height:24px; border:none; background:none; cursor:pointer;" onchange="updateSelectedTextProps()">
+                <button class="style-chip active" id="qts-dark" onclick="setTextBgStyle('dark')">Koyu Cam</button>
+                <button class="style-chip" id="qts-green" onclick="setTextBgStyle('green')">Yeşil CEVAP</button>
+                <button class="style-chip" id="qts-blue" onclick="setTextBgStyle('blue')">Mavi Vurgu</button>
+                <button class="style-chip" id="qts-none" onclick="setTextBgStyle('none')">Şeffaf</button>
+              </div>
+            </div>
+
+            <div class="btn-pair">
+              <button class="sub-btn" style="max-width:110px;" onclick="callPy('quiz_prev')">⏮ Önceki (←)</button>
+              <button class="st-btn primary" style="flex:1; padding:10px; font-size:13.5px;" onclick="callPy('quiz_push_slide')">BU SLAYTI SAHNEYE YANSIT</button>
+              <button class="sub-btn" style="max-width:110px;" onclick="callPy('quiz_next')">Sonraki (→) ⏭</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. GÖRÜNÜM: KARAOKE SAHNE STÜDYOSU -->
+      <section class="view-section" id="view-karaoke">
+        <div class="studio-bar">
+          <button class="st-btn" onclick="switchView('home')">⬅ Ana Panel</button>
+          <button class="st-btn pink" onclick="callPy('karaoke_push_cover', false)">Kapak Ekranını Bas</button>
+          <button class="st-btn" onclick="callPy('karaoke_choose_cover')">Kapak Görseli / Video Seç</button>
+          <button class="st-btn green" onclick="callPy('karaoke_edit_cover_text')">Kapak Yazısı</button>
+          <button class="st-btn" style="margin-left:auto" onclick="callPy('open_stage')">Sahne Penceresi (F11)</button>
+        </div>
+
+        <div class="studio-cols">
+          <div class="glass-panel">
+            <div class="panel-title" style="color:#f5d0fe">1. Şarkı Arşivi & YouTube İndir</div>
+            <div class="btn-pair">
+              <input class="inp-dark" id="k-yt-url" placeholder="YouTube linkini yapıştır...">
+              <button class="st-btn pink" id="k-yt-btn" onclick="downloadYoutubeKaraoke()">İndir</button>
+            </div>
+            <div id="k-yt-status" style="font-size:11.5px; color:#7dd3fc; min-height:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+            <input class="inp-dark" id="k-search" placeholder="Şarkı veya sanatçı ara..." oninput="filterKaraokeLib()">
+            <div class="item-list" id="k-lib-list"></div>
+            <div class="btn-pair">
+              <button class="sub-btn" onclick="callPy('karaoke_add_folder')">Klasör Ekle</button>
+              <button class="sub-btn" onclick="callPy('karaoke_add_files')">Video Ekle</button>
+              <button class="sub-btn" style="max-width:44px" onclick="callPy('karaoke_del_lib', appState.selectedLibIdx); appState.selectedLibIdx = -1;">Sil</button>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="panel-title" style="color:#f5d0fe">2. Sahne Sırası (Performans Biletleri)</div>
+            <div class="btn-pair">
+              <input class="inp-dark" id="k-singer-inp" placeholder="Söyleyecek kişinin adı...">
+              <button class="st-btn pink" onclick="enqueueSelectedSong()">＋ Ekle</button>
+            </div>
+            <div class="item-list" id="k-queue-list"></div>
+            <div class="btn-pair">
+              <button class="sub-btn" onclick="callPy('karaoke_move_q', -1)">▲</button>
+              <button class="sub-btn" onclick="callPy('karaoke_move_q', 1)">▼</button>
+              <button class="sub-btn" onclick="callPy('karaoke_edit_q')">İsim</button>
+              <button class="sub-btn" onclick="callPy('karaoke_del_q')">Çıkar</button>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="panel-title" style="color:#f5d0fe">3. Sahne & Video Monitörü</div>
+            <div class="pv-screen live-mode" id="k-monitor-box" style="flex:1; position:relative; overflow:hidden;">
+              <img id="k-live-img" style="display:none; width:100%; height:100%; object-fit:contain; border-radius:10px;">
+              <div class="pv-live-badge" id="k-stage-info">Sıradan şarkı seçip başlatın veya<br>Sıradaki Kişiyi sahneye yansıtın.</div>
+            </div>
+            <button class="st-btn pink" onclick="callPy('karaoke_push_cover', true)">SIRADAKİ KİŞİYİ SAHNEYE YANSIT</button>
+            <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700;">
+              <span style="color:#7dd3fc" id="k-elapsed">Geçen: 00:00</span>
+              <span style="color:#f9a8d4" id="k-remain">Kalan: -00:00</span>
+            </div>
+            <input type="range" id="k-seek" min="0" max="1000" value="0">
+            <div class="btn-pair">
+              <button class="st-btn pink" style="flex:1.2" onclick="callPy('karaoke_play')">▶ BAŞLAT</button>
+              <button class="st-btn" onclick="callPy('ctrl_pause')">⏸ Duraklat</button>
+              <button class="st-btn red" onclick="callPy('karaoke_stop')">⏹ Bitir</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. GÖRÜNÜM: BINGO BANGO STÜDYOSU -->
+      <section class="view-section" id="view-bingo">
+        <div class="studio-bar">
+          <button class="st-btn" onclick="switchView('home')">⬅ Ana Panel</button>
+          <button class="st-btn orange" onclick="callPy('bingo_push_cover')">Kapak Ekranını Bas</button>
+          <button class="st-btn" onclick="callPy('bingo_choose_cover')">Kapak Görseli Seç</button>
+          <button class="st-btn green" onclick="callPy('bingo_edit_cover_text')">Kapak Yazısı</button>
+          <button class="st-btn" style="margin-left:auto" onclick="callPy('open_stage')">Sahne Penceresi (F11)</button>
+        </div>
+
+        <div class="bingo-studio-wrap">
+          <div class="glass-panel" style="align-items:center; text-align:center;">
+            <div class="panel-title" style="color:#fed7aa">Bingo Bango Kontrol</div>
+            <div style="font-size:11px; color:rgba(226,232,240,0.8); font-weight:800; letter-spacing:1.5px;">ŞİMDİ ÇIKAN SAYI</div>
+            <div class="bingo-ball-preview" id="b-studio-ball">-</div>
+            <div style="font-size:14px; font-weight:800;">ÖNCEKİ SAYI: <span id="b-studio-prev" style="color:#7dd3fc">-</span></div>
+            <button class="st-btn green" style="width:100%; padding:14px; font-size:16px;" onclick="callPy('bingo_draw')">SAYI ÇEK (Space)</button>
+            <button class="st-btn orange" style="width:100%;" onclick="callPy('bingo_push_board')">Bingo Tablosunu 2. Ekrana Ver</button>
+            <div class="btn-pair" style="width:100%">
+              <div class="sub-btn" style="cursor:default">Çekilen: <span id="b-drawn-cnt">0</span></div>
+              <div class="sub-btn" style="cursor:default">Kalan: <span id="b-left-cnt">90</span></div>
+            </div>
+            <button class="st-btn red" style="width:100%;" onclick="callPy('bingo_reset')">Hafızayı Sıfırla</button>
+          </div>
+
+          <div class="glass-panel">
+            <div class="panel-title" style="color:#fed7aa">1 - 90 Canlı Kontrol Tablosu (2. Ekrandaki Konfetili Bingo Bango ile Senkronize)</div>
+            <div class="mini-bingo-grid" id="b-studio-grid"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div><span id="ft-playing">Şu An Çalan Şarkı: -</span></div>
+      <div class="ft-mid"><span id="ft-status">Etkinlik Durumu: Hazır</span></div>
+      <div class="ft-right"><span id="ft-time">Ekran Süresi: 00:00:00</span></div>
+    </footer>
+  </div>
+
+  <script>
+    let pyBridge = null;
+    let isSeeking = false;
+    let selectedTextIdx = 0;
+    let draggingTextIdx = -1;
+    let saveSlideTimer = null;
+
+    let appState = {
+      quizzes: [], selectedPack: 0, selectedSlide: 0,
+      karaokeLib: [], selectedLibIdx: -1, karaokeQueue: [], selectedQIdx: 0,
+      bingoDrawn: [], homeTab: 'quiz'
+    };
+    const bColors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+
+    new QWebChannel(qt.webChannelTransport, function(channel) {
+      pyBridge = channel.objects.pyBridge;
+      pyBridge.requestInitialState();
+    });
+
+    function callPy(fnName, arg = null) {
+      if (!pyBridge) return;
+      if (arg === null) pyBridge[fnName]();
+      else pyBridge[fnName](arg);
+    }
+
+    function setQualityMode(mode) {
+      ['low', 'medium', 'high'].forEach(m => {
+        const btn = document.getElementById('qm-' + m);
+        if (btn) btn.classList.toggle('active', m === mode);
+      });
+      callPy('set_quality_mode', mode);
+    }
+
+    // =================================================================
+    // CANVA TARZI QUIZ TUVAL YÖNETİMİ
+    // =================================================================
+    function getCurrentSlideObj() {
+      const pk = appState.quizzes[appState.selectedPack];
+      if (!pk || !pk.slides || !pk.slides.length) return null;
+      return pk.slides[Math.min(appState.selectedSlide, pk.slides.length - 1)];
+    }
+
+    function syncSlideToPythonDebounced() {
+      const slide = getCurrentSlideObj();
+      if (!slide) return;
+      clearTimeout(saveSlideTimer);
+      saveSlideTimer = setTimeout(() => {
+        callPy('quiz_update_slide_design', JSON.stringify({
+          texts: slide.texts || [],
+          loop: slide.loop !== false,
+          muted: !!slide.muted
+        }));
+      }, 120);
+    }
+
+    function renderQuizCanvas() {
+      const canvas = document.getElementById('q-canvas');
+      if (!canvas) return;
+      canvas.innerHTML = '';
+
+      const slide = getCurrentSlideObj();
+      const vidOpts = document.getElementById('q-video-opts');
+      if (!slide) {
+        vidOpts.style.display = 'none';
+        canvas.innerHTML = `<span class="pv-live-badge">Sol taraftan slayt seçin veya '＋ Foto / Video Ekle'ye basın</span>`;
+        syncInspectorInputs(null);
+        return;
+      }
+
+      if (slide.media_type === 'video') {
+        vidOpts.style.display = 'flex';
+        document.getElementById('q-vid-loop').checked = (slide.loop !== false);
+        document.getElementById('q-vid-mute').checked = !!slide.muted;
+        canvas.innerHTML += `<div class="canvas-video-badge">🎬 VİDEO SLAYT (${slide.loop !== false ? 'Sürekli Tekrar' : 'Tek Sefer'})</div>`;
+        if (slide.thumb_url) {
+          const img = document.createElement('img');
+          img.className = 'canvas-bg-img';
+          img.src = slide.thumb_url;
+          canvas.appendChild(img);
+        } else {
+          canvas.innerHTML += `<div style="color:#bae6fd; font-weight:800; font-size:15px;">🎬 ${slide.filename}</div>`;
+        }
+      } else {
+        vidOpts.style.display = 'none';
+        if (slide.url) {
+          const img = document.createElement('img');
+          img.className = 'canvas-bg-img';
+          img.src = slide.url;
+          canvas.appendChild(img);
+        }
+      }
+
+      const texts = slide.texts || [];
+      if (selectedTextIdx >= texts.length) selectedTextIdx = Math.max(0, texts.length - 1);
+
+      const scaleFactor = canvas.clientWidth ? (canvas.clientWidth / 1280.0) : 0.42;
+
+      texts.forEach((t, idx) => {
+        const node = document.createElement('div');
+        node.className = 'canvas-text-node' + (idx === selectedTextIdx ? ' selected' : '');
+        node.style.left = (t.x ?? 50) + '%';
+        node.style.top = (t.y ?? 85) + '%';
+        node.style.fontSize = Math.max(11, Math.round((t.size || 48) * scaleFactor)) + 'px';
+        node.style.color = t.color || '#ffffff';
+
+        const bg = t.bg || 'dark';
+        if (bg === 'green') {
+          node.style.background = 'linear-gradient(90deg, #15803d, #16a34a)';
+          node.style.border = '1.5px solid #86efac';
+        } else if (bg === 'blue') {
+          node.style.background = 'linear-gradient(90deg, #0284c7, #2563eb)';
+          node.style.border = '1.5px solid #7dd3fc';
+        } else if (bg === 'none') {
+          node.style.background = 'transparent';
+          node.style.textShadow = '0 2px 10px rgba(0,0,0,0.95)';
+        } else {
+          node.style.background = 'rgba(0, 0, 0, 0.78)';
+        }
+
+        node.innerText = t.text || 'Metin';
+        node.onmousedown = (e) => {
+          e.stopPropagation();
+          selectedTextIdx = idx;
+          draggingTextIdx = idx;
+          renderQuizCanvas();
+        };
+        canvas.appendChild(node);
+      });
+
+      syncInspectorInputs(texts[selectedTextIdx] || null);
+    }
+
+    function syncInspectorInputs(tObj) {
+      const inp = document.getElementById('qt-text');
+      const sz = document.getElementById('qt-size');
+      const col = document.getElementById('qt-color');
+      if (!tObj) {
+        inp.value = '';
+        return;
+      }
+      if (document.activeElement !== inp) inp.value = tObj.text || '';
+      sz.value = tObj.size || 48;
+      col.value = tObj.color || '#ffffff';
+      const curBg = tObj.bg || 'dark';
+      ['dark', 'green', 'blue', 'none'].forEach(k => {
+        const b = document.getElementById('qts-' + k);
+        if (b) b.classList.toggle('active', k === curBg);
+      });
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (draggingTextIdx >= 0) {
+        const canvas = document.getElementById('q-canvas');
+        const slide = getCurrentSlideObj();
+        if (canvas && slide && slide.texts && slide.texts[draggingTextIdx]) {
+          const r = canvas.getBoundingClientRect();
+          const nx = Math.max(5, Math.min(95, ((e.clientX - r.left) / r.width) * 100));
+          const ny = Math.max(5, Math.min(95, ((e.clientY - r.top) / r.height) * 100));
+          slide.texts[draggingTextIdx].x = Math.round(nx * 10) / 10;
+          slide.texts[draggingTextIdx].y = Math.round(ny * 10) / 10;
+          renderQuizCanvas();
+          syncSlideToPythonDebounced();
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (draggingTextIdx >= 0) {
+        draggingTextIdx = -1;
+        syncSlideToPythonDebounced();
+      }
+    });
+
+    function addCanvasText() {
+      const slide = getCurrentSlideObj();
+      if (!slide) return;
+      if (!slide.texts) slide.texts = [];
+      const offsetY = Math.min(88, 22 + slide.texts.length * 16);
+      slide.texts.push({
+        text: 'Yeni Yazı',
+        x: 50,
+        y: offsetY,
+        size: 48,
+        color: '#ffffff',
+        bg: 'dark'
+      });
+      selectedTextIdx = slide.texts.length - 1;
+      renderQuizCanvas();
+      syncSlideToPythonDebounced();
+      document.getElementById('qt-text').focus();
+      document.getElementById('qt-text').select();
+    }
+
+    function updateSelectedTextProps() {
+      const slide = getCurrentSlideObj();
+      if (!slide || !slide.texts || !slide.texts[selectedTextIdx]) return;
+      const t = slide.texts[selectedTextIdx];
+      t.text = document.getElementById('qt-text').value;
+      t.size = parseInt(document.getElementById('qt-size').value) || 48;
+      t.color = document.getElementById('qt-color').value || '#ffffff';
+      renderQuizCanvas();
+      syncSlideToPythonDebounced();
+    }
+
+    function setTextBgStyle(bgKey) {
+      const slide = getCurrentSlideObj();
+      if (!slide || !slide.texts || !slide.texts[selectedTextIdx]) return;
+      slide.texts[selectedTextIdx].bg = bgKey;
+      renderQuizCanvas();
+      syncSlideToPythonDebounced();
+    }
+
+    function deleteSelectedText() {
+      const slide = getCurrentSlideObj();
+      if (!slide || !slide.texts || !slide.texts.length) return;
+      slide.texts.splice(selectedTextIdx, 1);
+      selectedTextIdx = Math.max(0, selectedTextIdx - 1);
+      renderQuizCanvas();
+      syncSlideToPythonDebounced();
+    }
+
+    function updateSlideMediaOpts() {
+      const slide = getCurrentSlideObj();
+      if (!slide) return;
+      slide.loop = document.getElementById('q-vid-loop').checked;
+      slide.muted = document.getElementById('q-vid-mute').checked;
+      renderQuizCanvas();
+      syncSlideToPythonDebounced();
+    }
+
+    // =================================================================
+    // KARAOKE İLERLEME & PENCERE SÜRÜKLEME
+    // =================================================================
+    const seekEl = document.getElementById('k-seek');
+    seekEl.addEventListener('mousedown', (e) => {
+      isSeeking = true;
+      const rect = seekEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const permille = Math.round(ratio * 1000);
+      seekEl.value = permille;
+      callPy('karaoke_seek', permille);
+    });
+    seekEl.addEventListener('input', () => {
+      isSeeking = true;
+      callPy('karaoke_seek', parseInt(seekEl.value));
+    });
+    window.addEventListener('mouseup', () => {
+      if (isSeeking) isSeeking = false;
+    });
+
+    let isDraggingWin = false;
+    let lastScreenX = 0, lastScreenY = 0;
+    const topbarEl = document.getElementById('drag-topbar');
+
+    topbarEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isDraggingWin = true;
+      lastScreenX = e.screenX;
+      lastScreenY = e.screenY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDraggingWin || !pyBridge) return;
+      const dx = e.screenX - lastScreenX;
+      const dy = e.screenY - lastScreenY;
+      if (dx !== 0 || dy !== 0) {
+        lastScreenX = e.screenX;
+        lastScreenY = e.screenY;
+        pyBridge.move_window(dx, dy);
+      }
+    });
+
+    window.addEventListener('mouseup', () => { isDraggingWin = false; });
+
+    const eqContainer = document.getElementById('eq-container');
+    const eqCols = [];
+    for (let c = 0; c < 9; c++) {
+      const col = document.createElement('div');
+      col.className = 'eq-col';
+      const segs = [];
+      for (let r = 0; r < 11; r++) {
+        const s = document.createElement('div');
+        s.className = 'eq-seg';
+        col.appendChild(s);
+        segs.push(s);
+      }
+      eqContainer.appendChild(col);
+      eqCols.push(segs);
+    }
+    setInterval(() => {
+      eqCols.forEach(segs => {
+        const lvl = Math.floor(Math.random() * 10) + 2;
+        segs.forEach((s, idx) => s.classList.toggle('on', idx < lvl));
+      });
+    }, 350);
+
+    const bGrid = document.getElementById('b-studio-grid');
+    for (let i = 1; i <= 90; i++) {
+      const d = document.createElement('div');
+      d.className = 'mb-cell';
+      d.id = 'mb-' + i;
+      d.innerText = i;
+      bGrid.appendChild(d);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock-time').innerText = now.toTimeString().slice(0, 5);
+      document.getElementById('clock-date').innerText = now.toLocaleDateString('tr-TR');
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function switchView(viewName) {
+      document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-' + viewName).classList.add('active');
+      document.getElementById('nav-' + viewName).classList.add('active');
+
+      const titles = {
+        home: ['Eğlence Kontrol Merkezi', 'Etkinliklerinizi kolayca yönetin, misafirlerinize unutulmaz anlar yaşatın!'],
+        quiz: ['Quiz Sahne Stüdyosu', 'Fotoğraf veya döngülü video ekleyin, yazıları sahne üzerinde sürükleyip doğrudan yansıtın.'],
+        karaoke: ['Karaoke Sahne Stüdyosu', 'Arka planda sıra düzenleyebilirsiniz; 2. ekran sadece Başlat veya Kapak butonuna basınca değişir.'],
+        bingo: ['Bingo Bango Stüdyosu', 'Ana ekrandan sayı çekin; 2. ekranda konfeti ve kalp atışı efektleriyle sahneye yansısın!']
+      };
+      document.getElementById('page-title').innerText = titles[viewName][0];
+      document.getElementById('page-sub').innerText = titles[viewName][1];
+      if (viewName === 'quiz') {
+        setTimeout(renderQuizCanvas, 30);
+      }
+    }
+
+    function selectHomeTab(tab) {
+      appState.homeTab = tab;
+      ['quiz', 'karaoke', 'bingo'].forEach(t => {
+        document.getElementById('htab-' + t).classList.toggle('active', t === tab);
+      });
+      renderHomeList();
+    }
+
+    function renderHomeList() {
+      const box = document.getElementById('home-item-list');
+      box.innerHTML = '';
+      if (appState.homeTab === 'quiz') {
+        appState.quizzes.forEach((q, idx) => {
+          const row = document.createElement('div');
+          row.className = 'list-row' + (idx === appState.selectedPack ? ' selected' : '');
+          row.innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:2px; overflow:hidden;">
+              <span style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${q.title}</span>
+              <span style="color:rgba(226,232,240,0.8); font-size:11px;">${q.slides.length} Slayt</span>
+            </div>
+            <span style="color:rgba(255,255,255,0.6); font-weight:900;">⋮</span>
+          `;
+          row.onclick = () => { appState.selectedPack = idx; callPy('quiz_select_pack', idx); renderHomeList(); };
+          row.ondblclick = () => { appState.selectedPack = idx; callPy('quiz_select_pack', idx); switchView('quiz'); };
+          box.appendChild(row);
+        });
+      } else if (appState.homeTab === 'karaoke') {
+        appState.karaokeQueue.forEach((s, idx) => {
+          const row = document.createElement('div');
+          row.className = 'list-row' + (idx === appState.selectedQIdx ? ' selected' : '');
+          row.innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:2px; overflow:hidden;">
+              <span style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${idx + 1}. ${s.singer}</span>
+              <span style="color:#f5d0fe; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.title}</span>
+            </div>
+            <span style="color:rgba(255,255,255,0.6); font-weight:900;">⋮</span>
+          `;
+          row.onclick = () => { appState.selectedQIdx = idx; callPy('karaoke_select_q', idx); renderHomeList(); };
+          row.ondblclick = () => { appState.selectedQIdx = idx; callPy('karaoke_select_q', idx); callPy('karaoke_play'); };
+          box.appendChild(row);
+        });
+      } else {
+        const cnt = appState.bingoDrawn.length;
+        const last = cnt ? appState.bingoDrawn[cnt - 1] : '-';
+        const row = document.createElement('div');
+        row.className = 'list-row selected';
+        row.innerHTML = `
+          <div style="display:flex; flex-direction:column; gap:2px;">
+            <span style="font-weight:700;">Bingo Bango</span>
+            <span style="color:#fed7aa; font-size:11px;">${cnt}/90 Çekildi • Son Sayı: ${last}</span>
+          </div>
+          <span style="color:#fff; font-weight:900;">⋮</span>
+        `;
+        row.ondblclick = () => { switchView('bingo'); callPy('bingo_push_board'); };
+        box.appendChild(row);
+      }
+    }
+
+    function homeAddAction() { switchView(appState.homeTab); }
+    function homeClearAction() {
+      if (appState.homeTab === 'karaoke') callPy('karaoke_clear_q');
+      else if (appState.homeTab === 'bingo') callPy('bingo_reset');
+      else switchView('quiz');
+    }
+
+    function downloadYoutubeKaraoke() {
+      const inp = document.getElementById('k-yt-url');
+      const url = inp.value.trim();
+      if (!url) return;
+      document.getElementById('k-yt-btn').disabled = true;
+      document.getElementById('k-yt-status').innerText = 'İndiriliyor, lütfen bekleyin...';
+      callPy('karaoke_download_yt', url);
+      inp.value = '';
+    }
+
+    window.onYoutubeDownloadDone = function(ok, msg) {
+      document.getElementById('k-yt-btn').disabled = false;
+      const st = document.getElementById('k-yt-status');
+      st.innerText = msg;
+      st.style.color = ok ? '#86efac' : '#fda4af';
+      setTimeout(() => {
+        if (st && st.innerText === msg) st.innerText = '';
+      }, 6000);
+    };
+
+    function filterKaraokeLib() {
+      const q = document.getElementById('k-search').value.toLowerCase();
+      const box = document.getElementById('k-lib-list');
+      box.innerHTML = '';
+      appState.karaokeLib.forEach((item, realIdx) => {
+        if (!q || item.title.toLowerCase().includes(q)) {
+          const row = document.createElement('div');
+          row.className = 'list-row' + (realIdx === appState.selectedLibIdx ? ' selected' : '');
+          row.innerHTML = `<span>${item.title}</span>`;
+          row.onclick = () => { appState.selectedLibIdx = realIdx; filterKaraokeLib(); };
+          row.ondblclick = () => { appState.selectedLibIdx = realIdx; enqueueSelectedSong(); };
+          box.appendChild(row);
+        }
+      });
+    }
+
+    function enqueueSelectedSong() {
+      const singer = document.getElementById('k-singer-inp').value;
+      callPy('karaoke_enqueue', JSON.stringify({ libIdx: appState.selectedLibIdx, singer: singer }));
+      document.getElementById('k-singer-inp').value = '';
+    }
+
+    window.updateFromPython = function(state) {
+      appState.quizzes = state.visual_quizzes || [];
+      appState.selectedPack = state.selected_pack_idx || 0;
+      appState.selectedSlide = state.selected_slide_idx || 0;
+      appState.karaokeLib = state.karaoke_library || [];
+      appState.karaokeQueue = state.karaoke_queue || [];
+      appState.selectedQIdx = state.selected_q_idx || 0;
+      appState.bingoDrawn = state.bingo_drawn || [];
+
+      const qMode = state.quality_mode || 'high';
+      ['low', 'medium', 'high'].forEach(m => {
+        const btn = document.getElementById('qm-' + m);
+        if (btn) btn.classList.toggle('active', m === qMode);
+      });
+
+      document.getElementById('screen-status').innerText = state.screen_status || 'Hazır';
+      document.getElementById('mirror-chk').checked = !!state.stage_visible;
+      document.getElementById('ft-playing').innerText = state.now_playing || 'Şu An Çalan Şarkı: -';
+      document.getElementById('ft-status').innerText = state.event_status || 'Etkinlik Durumu: Hazır';
+      document.getElementById('ft-time').innerText = 'Ekran Süresi: ' + (state.screen_time || '00:00:00');
+      document.getElementById('info-event').innerText = state.active_event || '-';
+      document.getElementById('info-detail').innerText = state.detail_info || '-';
+      document.getElementById('info-count').innerText = state.count_info || '-';
+
+      const pvBox = document.getElementById('pv-box');
+      if (!state.active_mode) {
+        pvBox.classList.remove('live-mode');
+        pvBox.innerHTML = '';
+      } else {
+        pvBox.classList.add('live-mode');
+        if (!pvBox.querySelector('img')) {
+          pvBox.innerHTML = `<div class="pv-live-badge">${state.preview_text || 'YAYINDA'}</div>`;
+        }
+      }
+
+      const pList = document.getElementById('quiz-pack-list');
+      pList.innerHTML = '';
+      appState.quizzes.forEach((p, idx) => {
+        const d = document.createElement('div');
+        d.className = 'list-row' + (idx === appState.selectedPack ? ' selected' : '');
+        d.innerHTML = `<span>${p.title}</span><span style="color:#bae6fd; font-size:12px">${p.slides.length}</span>`;
+        d.onclick = () => callPy('quiz_select_pack', idx);
+        pList.appendChild(d);
+      });
+
+      const sList = document.getElementById('quiz-slide-list');
+      sList.innerHTML = '';
+      const curPack = appState.quizzes[appState.selectedPack];
+      if (curPack && curPack.slides) {
+        curPack.slides.forEach((s, idx) => {
+          const d = document.createElement('div');
+          d.className = 'list-row' + (idx === appState.selectedSlide ? ' selected' : '');
+          const firstTxt = (s.texts && s.texts.length) ? s.texts[0].text : (s.filename || 'Boş Slayt');
+          const hasGreen = (s.texts || []).some(t => t.bg === 'green');
+          const ansBadge = hasGreen ? `<span class="badge-ans">CEVAP</span>` : '';
+          const thumbHtml = s.media_type === 'video'
+            ? `<div class="slide-thumb">🎬 VİDEO</div>`
+            : (s.url ? `<img class="slide-thumb" src="${s.url}">` : `<div class="slide-thumb">📝</div>`);
+          d.innerHTML = `
+            ${thumbHtml}
+            <span class="slide-meta">${idx + 1}. ${firstTxt}</span>
+            ${ansBadge}
+          `;
+          d.onclick = () => { selectedTextIdx = 0; callPy('quiz_select_slide', idx); };
+          d.ondblclick = () => { callPy('quiz_select_slide', idx); callPy('quiz_push_slide'); };
+          sList.appendChild(d);
+        });
+      }
+
+      renderQuizCanvas();
+
+      filterKaraokeLib();
+      const kqList = document.getElementById('k-queue-list');
+      kqList.innerHTML = '';
+      appState.karaokeQueue.forEach((q, idx) => {
+        const d = document.createElement('div');
+        d.className = 'q-ticket' + (idx === appState.selectedQIdx ? ' selected' : '');
+        d.innerHTML = `
+          <div class="q-num">${idx + 1}</div>
+          <div style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            <div style="font-size:13px; font-weight:700; color:#fff;">${q.singer}</div>
+            <div style="font-size:11px; color:#f5d0fe;">${q.title}</div>
+          </div>
+        `;
+        d.onclick = () => callPy('karaoke_select_q', idx);
+        d.ondblclick = () => { callPy('karaoke_select_q', idx); callPy('karaoke_play'); };
+        kqList.appendChild(d);
+      });
+      if (state.karaoke_stage_info) {
+        document.getElementById('k-stage-info').innerHTML = state.karaoke_stage_info;
+      }
+
+      const drawnSet = new Set(appState.bingoDrawn);
+      for (let i = 1; i <= 90; i++) {
+        const c = document.getElementById('mb-' + i);
+        if (drawnSet.has(i)) {
+          const col = bColors[i % bColors.length];
+          c.className = 'mb-cell lit';
+          c.style.backgroundColor = col;
+          c.style.boxShadow = (i === appState.bingoDrawn[appState.bingoDrawn.length - 1]) ? '0 0 14px #fff' : 'inset 0 1.5px 1px rgba(255,255,255,0.6)';
+        } else {
+          c.className = 'mb-cell';
+          c.style.backgroundColor = 'rgba(255, 255, 255, 0.07)';
+          c.style.boxShadow = 'inset 0 1px 0 rgba(255, 255, 255, 0.16)';
+        }
+      }
+      const bBall = document.getElementById('b-studio-ball');
+      if (appState.bingoDrawn.length > 0) {
+        const last = appState.bingoDrawn[appState.bingoDrawn.length - 1];
+        const col = bColors[last % bColors.length];
+        bBall.innerText = last;
+        bBall.style.background = `radial-gradient(circle at 35% 30%, #ffffff, ${col} 55%, #0f172a 100%)`;
+        bBall.style.color = '#fff';
+        bBall.style.boxShadow = `0 0 32px ${col}, inset 0 4px 12px rgba(255,255,255,0.55)`;
+        document.getElementById('b-studio-prev').innerText = appState.bingoDrawn.length > 1 ? appState.bingoDrawn[appState.bingoDrawn.length - 2] : '-';
+      } else {
+        bBall.innerText = '-';
+        bBall.style.background = 'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.45), rgba(30, 41, 59, 0.85))';
+        bBall.style.color = '#cbd5e1';
+        bBall.style.boxShadow = 'none';
+        document.getElementById('b-studio-prev').innerText = '-';
+      }
+      document.getElementById('b-drawn-cnt').innerText = appState.bingoDrawn.length;
+      document.getElementById('b-left-cnt').innerText = 90 - appState.bingoDrawn.length;
+
+      renderHomeList();
+    };
+
+    window.updateVideoProgress = function(elapsedTxt, remainTxt, permille) {
+      document.getElementById('k-elapsed').innerText = 'Geçen: ' + elapsedTxt;
+      document.getElementById('k-remain').innerText = 'Kalan: ' + remainTxt;
+      if (!isSeeking) {
+        document.getElementById('k-seek').value = permille;
+      }
+    };
+
+    window.updateStageMonitor = function(dataUrl) {
+      if (!dataUrl) return;
+      const kImg = document.getElementById('k-live-img');
+      const kTxt = document.getElementById('k-stage-info');
+      if (kImg) {
+        kImg.src = dataUrl;
+        kImg.style.display = 'block';
+      }
+      if (kTxt) kTxt.style.display = 'none';
+
+      const pvBox = document.getElementById('pv-box');
+      if (pvBox) {
+        pvBox.classList.add('live-mode');
+        pvBox.innerHTML = `<img src="${dataUrl}" style="width:100%; height:100%; object-fit:contain; border-radius:10px;">`;
+      }
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (document.getElementById('view-quiz').classList.contains('active')) {
+        if (e.key === 'ArrowRight') callPy('quiz_next');
+        if (e.key === 'ArrowLeft') callPy('quiz_prev');
+      } else if (document.getElementById('view-bingo').classList.contains('active')) {
+        if (e.code === 'Space') { e.preventDefault(); callPy('bingo_draw'); }
+      }
+    });
+  </script>
+</body>
+</html>

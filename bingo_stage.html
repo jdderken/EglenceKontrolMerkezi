@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bingo Bango Sahne</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Fredoka', 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            user-select: none;
+        }
+
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            height: 100vh;
+            gap: 24px;
+            padding: 24px;
+        }
+
+        /* SOL PANEL KARTI */
+        .left-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px);
+            border-radius: 32px;
+            padding: 32px 26px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.18);
+            border: 2px solid #ffffff;
+        }
+
+        .brand-title {
+            font-size: 38px;
+            font-weight: 900;
+            text-align: center;
+            font-style: italic;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #9333ea, #db2777);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+
+        .center-ball-area {
+            text-align: center;
+            margin: auto 0;
+        }
+
+        .now-label {
+            display: block;
+            color: #9ca3af;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+        }
+
+        /* SABİT KALP ATIŞI EFEKTLİ DEV TOP */
+        .current-ball {
+            width: 235px;
+            height: 235px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 118px;
+            font-weight: 900;
+            color: #9ca3af;
+            background-color: #e5e7eb;
+            margin: 18px auto;
+            border: 10px solid rgba(255, 255, 255, 0.45);
+            position: relative;
+            animation: pulseAnimation 2s infinite ease-in-out !important;
+            transition: background-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        @keyframes pulseAnimation {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+            100% { transform: scale(1); }
+        }
+
+        .new-number-pop {
+            animation: popIn 0.3s ease-out;
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .prev-row {
+            color: #9ca3af;
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            margin-top: 8px;
+        }
+
+        .prev-row span {
+            color: #374151;
+            font-size: 28px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+
+        /* ALT İSTATİSTİK KUTULARI */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            text-align: center;
+        }
+
+        .stat-box-drawn {
+            background: #faf5ff;
+            padding: 16px 10px;
+            border-radius: 20px;
+            border: 2px solid #f3e8ff;
+        }
+
+        .stat-box-drawn .st-lbl {
+            color: #c084fc;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .stat-box-drawn .st-val {
+            color: #7e22ce;
+            font-size: 32px;
+            font-weight: 900;
+            margin-top: 2px;
+        }
+
+        .stat-box-left {
+            background: #fff7ed;
+            padding: 16px 10px;
+            border-radius: 20px;
+            border: 2px solid #ffedd5;
+        }
+
+        .stat-box-left .st-lbl {
+            color: #fb923c;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .stat-box-left .st-val {
+            color: #c2410c;
+            font-size: 32px;
+            font-weight: 900;
+            margin-top: 2px;
+        }
+
+        /* SAĞ 10x9 SAYI TABLOSU */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            gap: 10px;
+            height: 100%;
+        }
+
+        .number-cell {
+            background: #ffffff;
+            color: #d1d5db;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3.1vh;
+            font-weight: 800;
+            border-radius: 14px;
+            border: 2px solid #e5e7eb;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .drawn {
+            color: #ffffff !important;
+            border: none !important;
+            transform: scale(1.07);
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="confetti-canvas"></canvas>
+
+    <div class="main-layout">
+        <div class="left-card">
+            <h1 class="brand-title">Bingo Bango</h1>
+
+            <div class="center-ball-area">
+                <span class="now-label">ŞİMDİ ÇIKAN</span>
+                <div id="display-num" class="current-ball">-</div>
+                <div class="prev-row">ÖNCEKİ: <span id="prev-num">-</span></div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-box-drawn">
+                    <div class="st-lbl">Çekilen</div>
+                    <div id="c-drawn" class="st-val">0</div>
+                </div>
+                <div class="stat-box-left">
+                    <div class="st-lbl">Kalan</div>
+                    <div id="c-left" class="st-val">90</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="grid-container" class="grid-container"></div>
+    </div>
+
+    <script>
+        window.drawnList = [];
+        window.available = Array.from({length: 90}, (_, i) => i + 1);
+        const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+
+        // ============================================================
+        // YEREL KONFETİ MOTORU (İNTERNETSİZ BİLE %100 ÇALIŞIR)
+        // ============================================================
+        const canvas = document.getElementById('confetti-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function fireConfetti(originX, originY, palette, count = 65) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 4 + Math.random() * 11;
+                particles.push({
+                    x: originX,
+                    y: originY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 4,
+                    size: 7 + Math.random() * 8,
+                    color: palette[Math.floor(Math.random() * palette.length)],
+                    rotation: Math.random() * 360,
+                    rotSpeed: (Math.random() - 0.5) * 14,
+                    life: 1.0,
+                    decay: 0.012 + Math.random() * 0.012
+                });
+            }
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.28; // yerçekimi
+                p.vx *= 0.98;
+                p.rotation += p.rotSpeed;
+                p.life -= p.decay;
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = p.life;
+                ctx.translate(p.x, p.y);
+                ctx.rotate((p.rotation * Math.PI) / 180);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+                ctx.restore();
+            }
+            requestAnimationFrame(animateConfetti);
+        }
+        animateConfetti();
+
+        // ============================================================
+        // BINGO TABLO & EFEKT FONKSİYONLARI
+        // ============================================================
+        window.init = function() {
+            const container = document.getElementById('grid-container');
+            if (!container) return;
+            container.innerHTML = '';
+            for (let i = 1; i <= 90; i++) {
+                const div = document.createElement('div');
+                div.id = 'n-' + i;
+                div.className = 'number-cell';
+                div.innerText = i;
+                container.appendChild(div);
+            }
+        };
+
+        function updateMainDisplay(num) {
+            const display = document.getElementById('display-num');
+            const colorIndex = num % colors.length;
+            const selectedHex = colors[colorIndex];
+
+            display.classList.remove('new-number-pop');
+            void display.offsetWidth;
+
+            display.innerText = num;
+            display.style.backgroundColor = selectedHex;
+            display.style.color = '#ffffff';
+            display.style.boxShadow = `0 0 50px ${selectedHex}`;
+            display.classList.add('new-number-pop');
+
+            if (window.drawnList.length > 1) {
+                document.getElementById('prev-num').innerText = window.drawnList[window.drawnList.length - 2];
+            } else {
+                document.getElementById('prev-num').innerText = '-';
+            }
+        }
+
+        function updateStats() {
+            document.getElementById('c-drawn').innerText = window.drawnList.length;
+            document.getElementById('c-left').innerText = window.available.length;
+        }
+
+        window.applyDrawnNumber = function(num) {
+            if (window.drawnList.includes(num)) return;
+            window.drawnList.push(num);
+            window.available = window.available.filter(n => n !== num);
+
+            const colorIndex = num % colors.length;
+            const selectedHex = colors[colorIndex];
+            const cell = document.getElementById('n-' + num);
+
+            if (cell) {
+                const rect = cell.getBoundingClientRect();
+                fireConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2, [selectedHex, '#ffffff', '#facc15'], 70);
+
+                cell.className = 'number-cell drawn';
+                cell.style.backgroundColor = selectedHex;
+                cell.style.boxShadow = `0 0 22px ${selectedHex}`;
+            }
+
+            updateMainDisplay(num);
+            updateStats();
+
+            if (window.available.length === 0) {
+                fireConfetti(window.innerWidth / 2, window.innerHeight / 2, colors, 350);
+            }
+        };
+
+        window.syncFullState = function(list) {
+            window.init();
+            window.drawnList = [];
+            window.available = Array.from({length: 90}, (_, i) => i + 1);
+
+            const display = document.getElementById('display-num');
+            display.innerText = '-';
+            display.style.backgroundColor = '#e5e7eb';
+            display.style.color = '#9ca3af';
+            display.style.boxShadow = 'none';
+            document.getElementById('prev-num').innerText = '-';
+
+            list.forEach((num, idx) => {
+                window.drawnList.push(num);
+                window.available = window.available.filter(n => n !== num);
+                const colorIndex = num % colors.length;
+                const selectedHex = colors[colorIndex];
+                const cell = document.getElementById('n-' + num);
+                if (cell) {
+                    cell.className = 'number-cell drawn';
+                    cell.style.backgroundColor = selectedHex;
+                    cell.style.boxShadow = `0 0 16px ${selectedHex}`;
+                }
+                if (idx === list.length - 1) updateMainDisplay(num);
+            });
+            updateStats();
+        };
+
+        window.onload = window.init;
+    </script>
+</body>
+</html>
